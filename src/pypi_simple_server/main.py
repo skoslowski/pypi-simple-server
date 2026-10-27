@@ -8,7 +8,6 @@ from urllib.request import urlopen
 
 from packaging.utils import canonicalize_name
 from starlette.applications import Starlette
-from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
@@ -26,7 +25,13 @@ from .config import (
 )
 from .database import Database
 from .dist_scanner import FileWatcher, ProjectFileReader, group_by_version
-from .endpoint_utils import ResponseHeaders, get_response, handle_conditional_request
+from .endpoint_utils import (
+    ProblemDetailsException,
+    ResponseHeaders,
+    get_response,
+    handle_conditional_request,
+    handle_problem_details_error,
+)
 from .static_files_gen import StaticFilesDirGenerator
 from .templates import TemplateResponse
 from .uploader import legacy_upload
@@ -55,11 +60,11 @@ async def simple_index(request: Request) -> Response:
     database: Database = request.state.database
 
     if index and not SUBINDEXES_ENABLED:
-        return Response("Sub-index API disabled", HTTP_403_FORBIDDEN)
+        raise ProblemDetailsException("Sub-index API disabled", HTTP_403_FORBIDDEN)
 
     project_list = await database.get_project_list(index)
     if not project_list.projects:
-        raise HTTPException(HTTP_404_NOT_FOUND)
+        raise ProblemDetailsException("Project index not found", HTTP_404_NOT_FOUND)
 
     return get_response(request, response_headers, project_list, "simple_index.html")
 
@@ -71,7 +76,7 @@ async def simple_detail(request: Request) -> Response:
     database: Database = request.state.database
 
     if index and not SUBINDEXES_ENABLED:
-        return Response("Sub-index API disabled", HTTP_403_FORBIDDEN)
+        raise ProblemDetailsException("Sub-index API disabled", HTTP_403_FORBIDDEN)
 
     project = canonicalize_name(project_raw)
     if project_raw != project:
@@ -80,7 +85,7 @@ async def simple_detail(request: Request) -> Response:
 
     project_details = await database.get_project_detail(project, index)
     if not project_details.files:
-        raise HTTPException(HTTP_404_NOT_FOUND)
+        raise ProblemDetailsException("Project not found", HTTP_404_NOT_FOUND)
     for project_file in project_details.files:
         project_file.url = str(request.url_for("files", path=project_file.url))
 
@@ -98,7 +103,7 @@ async def web_index(request: Request) -> Response:
 
     project_list = await database.get_project_list(index)
     if not project_list.projects:
-        raise HTTPException(HTTP_404_NOT_FOUND)
+        raise ProblemDetailsException("Project index not found", HTTP_404_NOT_FOUND)
 
     stats_per_index = database.stats_per_index()
 
@@ -132,7 +137,7 @@ async def web_project(request: Request) -> Response:
 
     project_details = await database.get_project_detail(project, index)
     if not project_details.files:
-        raise HTTPException(HTTP_404_NOT_FOUND)
+        raise ProblemDetailsException("Project not found", HTTP_404_NOT_FOUND)
     for project_file in project_details.files:
         project_file.url = str(request.url_for("files", path=project_file.url))
 
@@ -222,4 +227,8 @@ routes = [
     Route("/ping", endpoint=ping),
 ]
 
-app = Starlette(routes=routes, lifespan=lifespan)
+app = Starlette(
+    routes=routes,
+    lifespan=lifespan,
+    exception_handlers={ProblemDetailsException: handle_problem_details_error},
+)

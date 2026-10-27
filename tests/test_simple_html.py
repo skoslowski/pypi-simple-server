@@ -14,7 +14,7 @@ def test_content_type(client: TestClient, content_type: str):
     assert (
         response.headers.get("content-type") == MediaType.HTML_V1
         if content_type.startswith("application")
-        else MediaType.HTML_TEXT
+        else MediaType.TEXT_HTML
     )
     assert response.status_code == HTTP_200_OK
 

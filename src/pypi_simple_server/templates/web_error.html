@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <link rel="stylesheet" href="{{ picocss_url }}">
+    <title>PyPI Server</title>
+    <style>
+        :root {
+            --pico-form-element-spacing-vertical: 0.35rem;
+            --pico-form-element-spacing-horizontal: 0.75rem;
+            --pico-font-size: 1rem;
+        }
+        .index-table th, td {
+            text-align: right;
+            border-bottom: none;
+        }
+        .index-table th:first-child, td:first-child {
+            text-align: left;
+        }
+        .index-table td[data-tooltip] {
+            border-bottom: none !important;
+        }
+        .myheader {
+            padding: 0px;
+            background-color: var(--pico-card-background-color);
+        }
+        time[data-naturaltime] {
+            white-space: nowrap;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="myheader">
+        <nav class="container" aria-label="breadcrumb">
+            <span style="font-weight: 800; font-size: x-large;">PyPI Server</span>
+            <ul>
+                <li><a style="margin-left:10px;" href="{{ root.href }}">/</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main class="container">
+        <h2>Error {{ details.status or '' }}</h2>
+        <p>{{ details.title or '' }}</p>
+    </main>
+</body>
+
+</html>

@@ -70,3 +70,11 @@ class ProjectList(Struct):
     meta: Meta = Meta()
     # PEP-503
     projects: list[Project] = []
+
+
+class ProblemDetails(Struct, kw_only=True, omit_defaults=True):
+    type: str | None = None
+    status: Annotated[int, M(ge=400, lt=600)] | None = None
+    title: str | None = None
+    detail: str | None = None
+    instance: str | None = None

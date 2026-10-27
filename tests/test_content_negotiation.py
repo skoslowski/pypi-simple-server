@@ -1,12 +1,11 @@
 import pytest
-from starlette.exceptions import HTTPException
 
-from pypi_simple_server.endpoint_utils import MediaType, get_response_media_type
+from pypi_simple_server.endpoint_utils import MediaType, ProblemDetailsException, get_response_media_type
 
 CASES = [
-    (MediaType.HTML_TEXT, "*/*"),
-    (MediaType.HTML_TEXT, "text/*"),
-    (MediaType.HTML_TEXT, "text/html"),
+    (MediaType.TEXT_HTML, "*/*"),
+    (MediaType.TEXT_HTML, "text/*"),
+    (MediaType.TEXT_HTML, "text/html"),
     (None, "text/plain"),
     (MediaType.HTML_V1, MediaType.HTML_V1),
     (MediaType.HTML_V1, MediaType.HTML_LATEST),
@@ -22,5 +21,5 @@ def test_response_media_types(value: str, expected: str | None):
         result = get_response_media_type(value)
         assert result == expected
     else:
-        with pytest.raises(HTTPException):
+        with pytest.raises(ProblemDetailsException):
             get_response_media_type(value)

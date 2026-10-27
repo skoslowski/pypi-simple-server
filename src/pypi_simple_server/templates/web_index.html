@@ -57,7 +57,7 @@
                 </tr>
             </thead>
             <tbody>
-                {%- for name, stats in stats_per_index.items() %}
+                {%- for name, stats in stats_per_index.items() | sort(attribute='1.latest_upload', reverse=true) %}
                 <tr>
                     <th scope="row">{%if name %}<a href="{{ name }}/">{{ name }}</a>{% else %}(root){% endif %}</th>
                     <td>{{ stats.projects }}</td>

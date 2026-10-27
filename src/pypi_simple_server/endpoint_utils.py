@@ -10,13 +10,15 @@ import msgspec
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import PlainTextResponse, Response
 from starlette.status import (
     HTTP_304_NOT_MODIFIED,
     HTTP_406_NOT_ACCEPTABLE,
     HTTP_412_PRECONDITION_FAILED,
 )
 
+from .config import PICOCSS_URL
+from .models import ProblemDetails
 from .templates import TemplateResponse
 
 
@@ -24,10 +26,13 @@ class MediaType(StrEnum):
     JSON_V1 = "application/vnd.pypi.simple.v1+json"
     HTML_V1 = "application/vnd.pypi.simple.v1+html"
 
-    HTML_TEXT = "text/html"
+    TEXT_HTML = "text/html"
+    TEXT_PLAIN = "text/plain"
 
     JSON_LATEST = "application/vnd.pypi.simple.latest+json"
     HTML_LATEST = "application/vnd.pypi.simple.latest+html"
+
+    JSON_PROBLEM = "application/problem+json"
 
 
 _ACCEPTABLE: dict[str, MediaType] = {
@@ -35,9 +40,9 @@ _ACCEPTABLE: dict[str, MediaType] = {
     MediaType.JSON_V1: MediaType.JSON_V1,
     MediaType.HTML_LATEST: MediaType.HTML_V1,
     MediaType.HTML_V1: MediaType.HTML_V1,
-    MediaType.HTML_TEXT: MediaType.HTML_TEXT,
-    "text/*": MediaType.HTML_TEXT,
-    "*/*": MediaType.HTML_TEXT,
+    MediaType.TEXT_HTML: MediaType.TEXT_HTML,
+    "text/*": MediaType.TEXT_HTML,
+    "*/*": MediaType.TEXT_HTML,
 }
 
 
@@ -76,13 +81,15 @@ def _parse_accept_entry(value: str) -> tuple[float, int, str]:
 
 
 @lru_cache
-def get_response_media_type(accept_header: str | None) -> MediaType:
+def get_response_media_type(accept_header: str | None, raise_error: bool = True) -> MediaType:
     """https://packaging.python.org/en/latest/specifications/simple-repository-api/#version-format-selection"""
     accepts = [_parse_accept_entry(mt) for mt in (accept_header or "*/*").split(",")]
     for *_, accept in sorted(accepts, reverse=True):
         if media_type := _ACCEPTABLE.get(accept):
             return media_type
-    raise HTTPException(HTTP_406_NOT_ACCEPTABLE)
+    if raise_error:
+        raise ProblemDetailsException("No acceptable media type found", HTTP_406_NOT_ACCEPTABLE)
+    return MediaType.TEXT_PLAIN
 
 
 class ResponseHeaders(MutableHeaders):
@@ -154,4 +161,56 @@ def get_response(
         msgspec.json.encode(model),
         headers=headers,
         media_type=MediaType.JSON_V1,
+    )
+
+
+class ProblemDetailsException(Exception):
+    def __init__(
+        self,
+        title: str,
+        status: int,
+        *,
+        type: str | None = None,
+        detail: str | None = None,
+        instance: str | None = None,
+    ) -> None:
+        self.type = type
+        self.status = status
+        self.title = title
+        self.detail = detail
+        self.instance = instance
+
+
+async def handle_problem_details_error(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, ProblemDetailsException):
+        return Response("Internal Server Error", 500)
+
+    match get_response_media_type(request.headers.get("accept"), raise_error=False):
+        case MediaType.TEXT_HTML:
+            return TemplateResponse(
+                request,
+                "web_error.html",
+                context={
+                    "picocss_url": PICOCSS_URL,
+                    "root": {"href": request.url_for("web_index_root")},
+                    "details": exc,
+                },
+                status_code=exc.status or 500,
+            )
+
+        case MediaType.TEXT_PLAIN:
+            return PlainTextResponse(exc.title, exc.status)
+
+    details = ProblemDetails(
+        type=exc.type,
+        status=exc.status if exc.status and 400 <= exc.status <= 600 else None,
+        title=exc.title,
+        detail=exc.detail,
+        instance=exc.instance,
+    )
+
+    return Response(
+        msgspec.json.encode(details),
+        status_code=exc.status or 500,
+        media_type=MediaType.JSON_PROBLEM,
     )
